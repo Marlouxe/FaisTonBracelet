@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fais ton bracelet</title>
+<meta name="claude:search" content="Un atelier simple pour composer un bracelet géant de perles imprimées en 3D : perles lettres, cœurs, étoiles et perles pony, en huit couleurs. Le bracelet s'affiche en arc sur un fond rose pâle ; on ajoute, colore et déplace les perles. Ressemble à un configurateur de bracelet d'amitié en perles alphabet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#fde9ee;--ink:#3a2a2e;--mute:#8a6f75;--card:#fff;--line:#f3cfd8;--rose:#ec7b83}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Fredoka,"Arial Rounded MT Bold",system-ui,sans-serif;overflow-x:clip}
+main{max-width:980px;margin:0 auto;padding:clamp(20px,4vw,44px) max(16px,4vw)}
+h1{font-size:clamp(34px,6vw,50px);line-height:1.05;margin:0;font-weight:700;text-align:center}
+h2{font-size:18px;margin:0 0 10px;font-weight:600}
+.top{display:flex;justify-content:center;gap:8px;margin-top:14px;flex-wrap:wrap}
+#bracelet{display:block;width:100%;height:auto;margin:8px 0 4px;touch-action:pan-y;user-select:none;overflow:visible}
+#bracelet .b{cursor:grab}
+#bracelet .b:focus{outline:none}
+.ring{opacity:0}
+#bracelet .b.sel .ring,#bracelet .b:focus-visible .ring{opacity:1}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;margin-top:8px}
+.card{background:var(--card);border-radius:22px;padding:18px}
+button{font:inherit;font-weight:500;min-height:44px;padding:8px 16px;border-radius:14px;border:0;background:#fbe1e7;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:hover{background:#f7cfd9}
+button:focus-visible,input:focus-visible{outline:3px solid var(--rose);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+.primary{background:var(--rose);color:#fff;font-weight:600}
+.primary:hover{background:#e5636c}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.add{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.add button{flex-direction:column;padding:10px 4px;gap:2px;font-size:14px}
+.add svg{width:42px;height:42px}
+input{font:inherit;font-size:16px;color:var(--ink);background:#fff;border:2px solid var(--line);border-radius:14px;padding:8px 14px;min-height:44px;width:100%}
+label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
+.sw{display:flex;flex-wrap:wrap;gap:8px}
+.sw button{width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #e8c6ce,inset 0 -4px 6px rgba(0,0,0,.18)}
+.sw button[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink),inset 0 -4px 6px rgba(0,0,0,.18)}
+.sw button span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.types button[aria-pressed=true]{background:var(--ink);color:#fff}
+.empty{color:var(--mute);margin:0}
+</style>
+</head>
+<body>
+<main>
+<h1>Fais ton bracelet</h1>
+<div class="top">
+<button id="undo" title="Annuler (Ctrl+Z)">↶ Annuler</button>
+<button id="redo" title="Rétablir (Ctrl+Y)">↷ Rétablir</button>
+<button id="clear">Tout effacer</button>
+</div>
+
+<svg id="bracelet" role="listbox" aria-label="Ton bracelet, perles de gauche à droite"></svg>
+
+<div class="grid">
+<div class="card">
+<h2>Ajouter</h2>
+<div class="add" id="add"></div>
+<form class="row" id="wordform" style="flex-wrap:nowrap;margin-top:12px">
+<input id="word" maxlength="24" autocomplete="off" placeholder="Écris un mot…" aria-label="Écrire un mot">
+<button class="primary" type="submit">Ajouter</button>
+</form>
+<label>Couleur de la perle</label>
+<div class="sw" id="newColor"></div>
+<label>Couleur de la lettre</label>
+<div class="sw" id="newLetter"></div>
+</div>
+<div class="card" id="editor"></div>
+</div>
+</main>
+
+<script>
+{
+const COLORS=[
+ {k:'j',n:'Jaune',h:'#f6cb0e'},{k:'p',n:'Rose',h:'#ec7b83'},{k:'w',n:'Blanc',h:'#f7f6f2'},{k:'k',n:'Noir',h:'#26262a'},
+ {k:'c',n:'Cyan',h:'#1fa3dd'},{k:'v',n:'Vert',h:'#20ab4b'},{k:'o',n:'Orange',h:'#f37a20'},{k:'r',n:'Rouge',h:'#d3302a'}];
+const C=Object.fromEntries(COLORS.map(c=>[c.k,c]));
+// w = largeur le long de la corde (mm), h = hauteur (mm) ; pony à l'échelle ×3
+const TYPES={L:{n:'Lettre',w:120,h:120},H:{n:'Cœur',w:114,h:109},S:{n:'Étoile',w:122,h:117},P:{n:'Perle',w:59,h:90}};
+const GAP=6;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+let beads=[],sel=-1,newCol='w',newLet='p',past=[],future=[],uid=1;
+const mk=(t,c,ch,lc)=>({id:uid++,t,c,ch:ch||'',lc:lc||'p'});
+
+// perle dessinée centrée sur (0,0)
+function shapeSVG(b,id){
+ const col=C[b.c].h,sh=`url(#${id}s)`;
+ if(b.t==='L'){
+  const lc=C[b.lc].h,f='font-size="78" font-weight="700" font-family="Fredoka,Arial Rounded MT Bold,sans-serif" text-anchor="middle" dominant-baseline="central"';
+  return `<circle r="60" fill="${col}"/><circle r="60" fill="${sh}"/>
+  <text x="1.5" y="3" ${f} fill="rgba(0,0,0,.3)">${esc(b.ch)}</text><text y="1" ${f} fill="${lc}">${esc(b.ch)}</text>`;
+ }
+ if(b.t==='H'){
+  const d='M0 50C-20 34-57 12-57-20C-57-44-38-55-24-55C-12-55-4-48 0-38C4-48 12-55 24-55C38-55 57-44 57-20C57 12 20 34 0 50Z';
+  return `<path d="${d}" fill="${col}" stroke="${col}" stroke-width="4" stroke-linejoin="round"/><path d="${d}" fill="${sh}"/>`;
+ }
+ if(b.t==='S'){
+  const p=[...Array(10)].map((_,i)=>{const a=-Math.PI/2+i*Math.PI/5,r=i%2?24:52;return (r*Math.cos(a)).toFixed(1)+','+(4+r*Math.sin(a)).toFixed(1)}).join(' ');
+  return `<polygon points="${p}" fill="${col}" stroke="${col}" stroke-width="16" stroke-linejoin="round"/><polygon points="${p}" fill="${sh}" stroke="${sh}" stroke-width="16" stroke-linejoin="round"/>`;
+ }
+ return `<rect x="-29.5" y="-45" width="59" height="90" rx="24" fill="${col}"/><rect x="-29.5" y="-45" width="59" height="90" rx="24" fill="url(#${id}b)"/><ellipse cx="-12" cy="-24" rx="6" ry="14" fill="rgba(255,255,255,.3)"/>`;
+}
+const defs=id=>`<radialGradient id="${id}s" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".35" stop-color="#fff" stop-opacity=".05"/><stop offset=".75" stop-color="#000" stop-opacity=".08"/><stop offset="1" stop-color="#000" stop-opacity=".32"/></radialGradient>
+<linearGradient id="${id}b" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity=".25"/><stop offset=".3" stop-color="#fff" stop-opacity=".2"/><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".32"/></linearGradient>`;
+
+// géométrie de l'arc (concave, comme un sourire)
+let geo=null;
+function arc(){
+ const ws=beads.map(b=>TYPES[b.t].w),L=Math.max(ws.reduce((s,w)=>s+w+GAP,0)-GAP,1);
+ const Lr=Math.max(L,800),R=Math.max(Lr/2.1,420),th=Lr/R;
+ let s=-L/2;const pos=ws.map(w=>{const m=s+w/2;s+=w+GAP;return m/R});
+ return {R,th,pos};
+}
+function drawBracelet(){
+ const svg=$('bracelet'),{R,th,pos}=arc(),ext=Math.min(th/2+0.25,Math.PI*0.62);
+ const pt=a=>[R*Math.sin(a),R*Math.cos(a)];
+ const xs=[],ys=[];for(let a=-ext;a<=ext+1e-6;a+=ext/20){const[x,y]=pt(a);xs.push(x);ys.push(y)}
+ const minX=Math.min(...xs)-70,maxX=Math.max(...xs)+70,minY=Math.min(...ys)-75,maxY=R+75;
+ svg.setAttribute('viewBox',`${minX} ${minY} ${maxX-minX} ${maxY-minY}`);
+ svg.style.maxHeight=Math.min(window.innerHeight*0.55,560)+'px';
+ const [x1,y1]=pt(-ext),[x2,y2]=pt(ext);
+ const rope=`M${x1} ${y1}A${R} ${R} 0 0 0 ${x2} ${y2}`;
+ let g=`<defs>${defs('g')}<filter id="drop" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#a5506a" flood-opacity=".28"/></filter></defs>
+ <path d="${rope}" fill="none" stroke="#d6bd90" stroke-width="28" stroke-linecap="round"/>
+ <path d="${rope}" fill="none" stroke="#b99c6a" stroke-width="28" stroke-dasharray="5 9" opacity=".7"/>`;
+ beads.forEach((b,i)=>{const a=pos[i],[x,y]=pt(a),t=TYPES[b.t],deg=(-a*180/Math.PI).toFixed(2);
+  g+=`<g class="b${i===sel?' sel':''}" data-i="${i}" tabindex="${i===sel||(sel<0&&i===0)?0:-1}" role="option" aria-selected="${i===sel}" aria-label="${esc(label(b))}, perle ${i+1}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${deg})">
+  <rect class="ring" x="${-t.w/2-6}" y="${-t.h/2-8}" width="${t.w+12}" height="${t.h+16}" rx="20" fill="none" stroke="#3a2a2e" stroke-width="3" stroke-dasharray="8 6"/>
+  <g filter="url(#drop)">${shapeSVG(b,'g')}</g></g>`});
+ svg.innerHTML=g;
+ geo={R,pos};
+}
+
+const fem=k=>({w:'blanche',k:'noire',v:'verte'})[k]||C[k].n.toLowerCase();
+function label(b){return b.t==='L'?`Lettre ${b.ch}, perle ${fem(b.c)}, lettre ${fem(b.lc)}`:b.t==='H'?`Cœur ${C[b.c].n.toLowerCase()}`:`${b.t==='P'?'Perle pony':'Étoile'} ${fem(b.c)}`}
+
+function mini(t){const b={t,c:newCol,ch:'A',lc:newLet},v=TYPES[t];return `<svg viewBox="${-v.w/2-6} -66 ${v.w+12} 132" aria-hidden="true"><defs>${defs('m'+t)}</defs>${shapeSVG(b,'m'+t)}</svg>`}
+
+function swatches(el,cur,fn){el.innerHTML=COLORS.map(c=>`<button type="button" data-k="${c.k}" aria-pressed="${c.k===cur}" style="background:${c.h}" title="${c.n}"><span>${c.n}</span></button>`).join('');
+ el.onclick=e=>{const k=e.target.closest('button')?.dataset.k;if(k)fn(k)}}
+
+function renderAdd(){
+ $('add').innerHTML=Object.entries(TYPES).map(([t,v])=>`<button type="button" data-t="${t}">${mini(t)}<span>${v.n}</span></button>`).join('');
+ swatches($('newColor'),newCol,k=>{newCol=k;renderAdd()});
+ swatches($('newLetter'),newLet,k=>{newLet=k;renderAdd()});
+}
+
+function renderEditor(){
+ const e=$('editor');
+ if(sel<0||!beads[sel]){e.innerHTML=`<h2>Modifier</h2><p class="empty">Touche une perle du bracelet pour la modifier.</p>`;return}
+ const b=beads[sel];
+ e.innerHTML=`<h2>Perle ${sel+1}</h2>
+ <div class="row types" id="etype">${Object.entries(TYPES).map(([t,v])=>`<button type="button" data-t="${t}" aria-pressed="${t===b.t}">${v.n}</button>`).join('')}</div>
+ ${b.t==='L'?`<label for="eletter">Lettre</label><input id="eletter" maxlength="1" value="${esc(b.ch)}" style="max-width:90px;text-align:center;font-size:22px;font-weight:600;text-transform:uppercase">`:''}
+ <label>Couleur de la perle</label><div class="sw" id="ecol"></div>
+ ${b.t==='L'?`<label>Couleur de la lettre</label><div class="sw" id="elet"></div>`:''}
+ <div class="row" style="margin-top:16px">
+ <button id="eleft" ${sel===0?'disabled':''} aria-label="Déplacer à gauche">←</button>
+ <button id="eright" ${sel===beads.length-1?'disabled':''} aria-label="Déplacer à droite">→</button>
+ <button id="edup">Dupliquer</button><button id="edel">Retirer</button></div>`;
+ $('etype').onclick=ev=>{const t=ev.target.closest('button')?.dataset.t;if(t&&t!==b.t)edit(x=>{x.t=t;if(t==='L'&&!x.ch)x.ch='A'})};
+ swatches($('ecol'),b.c,k=>edit(x=>x.c=k));
+ if(b.t==='L'){swatches($('elet'),b.lc,k=>edit(x=>x.lc=k));
+  const li=$('eletter');li.oninput=()=>{const v=clean(li.value).slice(-1);if(v){li.value=v;edit(x=>x.ch=v,true)}};li.onfocus=()=>li.select()}
+ $('eleft').onclick=()=>move(sel,sel-1);$('eright').onclick=()=>move(sel,sel+1);
+ $('edup').onclick=()=>{commit();beads.splice(sel+1,0,{...b,id:uid++});sel++;render()};
+ $('edel').onclick=()=>{commit();beads.splice(sel,1);sel=Math.min(sel,beads.length-1);render()};
+}
+
+function clean(s){return s.normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z]/g,'')}
+
+const code=()=>beads.map(b=>b.t==='L'?'L'+b.ch+b.c+b.lc:b.t+b.c).join('.');
+function parse(s){const out=[];for(const p of String(s||'').split('.').filter(Boolean)){
+  if(p[0]==='L'&&p.length===4&&/[A-Z]/.test(p[1])&&C[p[2]]&&C[p[3]])out.push(mk('L',p[2],p[1],p[3]));
+  else if('HSP'.includes(p[0])&&p.length===2&&C[p[1]])out.push(mk(p[0],p[1]));else return null}
+ return out}
+
+function render(){drawBracelet();renderEditor();$('undo').disabled=!past.length;$('redo').disabled=!future.length}
+
+const snap=()=>JSON.stringify({beads,sel});
+let lastKey=null;
+function commit(key){if(key&&key===lastKey)return;lastKey=key||null;past.push(snap());if(past.length>200)past.shift();future=[]}
+function restore(s){const o=JSON.parse(s);beads=o.beads;sel=o.sel;render()}
+function edit(fn,merge){if(sel<0)return;commit(merge?'e'+beads[sel].id:null);fn(beads[sel]);
+ const f=document.activeElement?.id;render();if(f==='eletter')$('eletter')?.focus()}
+function move(a,b){if(b<0||b>=beads.length||a===b)return;commit();const [x]=beads.splice(a,1);beads.splice(b,0,x);sel=b;render();focusBead()}
+function insert(list){commit();const at=sel>=0?sel+1:beads.length;beads.splice(at,0,...list);sel=at+list.length-1;render()}
+function focusBead(){$('bracelet').querySelector(`.b[data-i="${sel}"]`)?.focus({preventScroll:true})}
+
+$('add').onclick=e=>{const t=e.target.closest('button')?.dataset.t;if(t)insert([mk(t,newCol,t==='L'?'A':'',newLet)])};
+$('wordform').onsubmit=e=>{e.preventDefault();const w=clean($('word').value);if(!w)return;insert([...w].map(ch=>mk('L',newCol,ch,newLet)));$('word').value=''};
+$('undo').onclick=()=>{if(!past.length)return;future.push(snap());lastKey=null;restore(past.pop())};
+$('redo').onclick=()=>{if(!future.length)return;past.push(snap());lastKey=null;restore(future.pop())};
+$('clear').onclick=()=>{if(!beads.length)return;commit();beads=[];sel=-1;render()};
+
+// clic, glisser-déposer, clavier
+const svg=$('bracelet');let drag=null;
+const toSvg=e=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())};
+svg.addEventListener('pointerdown',e=>{const g=e.target.closest('.b');if(!g)return;drag={i:+g.dataset.i,p0:toSvg(e),x0:e.clientX,moved:false,g,pid:e.pointerId,tr:g.getAttribute('transform')}});
+svg.addEventListener('pointermove',e=>{if(!drag)return;
+ if(!drag.moved&&Math.abs(e.clientX-drag.x0)>8){drag.moved=true;svg.setPointerCapture(drag.pid);drag.g.style.opacity=.8;svg.appendChild(drag.g)}
+ if(drag.moved){const p=toSvg(e);drag.g.setAttribute('transform',`translate(${p.x-drag.p0.x} ${p.y-drag.p0.y}) `+drag.tr)}});
+svg.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;
+ if(!d.moved){sel=d.i===sel?-1:d.i;render();if(sel>=0)focusBead();return}
+ const p=toSvg(e),a=Math.atan2(p.x,p.y);let to=geo.pos.findIndex(x=>a<x);if(to<0)to=beads.length;if(to>d.i)to--;
+ if(to===d.i){sel=d.i;render();return}move(d.i,to)});
+svg.addEventListener('pointercancel',()=>{drag=null;render()});
+svg.addEventListener('keydown',e=>{const g=e.target.closest('.b');if(!g)return;const i=+g.dataset.i;
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const d=e.key==='ArrowRight'?1:-1;
+  if(e.shiftKey){sel=i;move(i,i+d)}else{sel=Math.max(0,Math.min(beads.length-1,i+d));render();focusBead()}}
+ else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();commit();beads.splice(i,1);sel=Math.min(i,beads.length-1);render();focusBead()}
+ else if(e.key==='Enter'||e.key===' '){e.preventDefault();sel=i;render();focusBead()}});
+document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;
+ if(e.key==='z'&&!e.shiftKey){e.preventDefault();$('undo').click()}else if(e.key==='y'||(e.key==='z'&&e.shiftKey)){e.preventDefault();$('redo').click()}});
+document.fonts&&document.fonts.ready.then(()=>drawBracelet());
+
+renderAdd();render();
+}
+</script>
+</body>
+</html>
